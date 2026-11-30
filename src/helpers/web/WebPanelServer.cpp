@@ -925,9 +925,11 @@ const char kWebPanelAppHtml[] PROGMEM = R"HTML(
                 <option value="ABX">ABX - Albury</option>
                 <option value="ARM">ARM - Armidale</option>
                 <option value="BHQ">BHQ - Broken Hill</option>
+                <option value="BHS">BHS - Bathurst</option>
                 <option value="BNK">BNK - Ballina</option>
                 <option value="CFS">CFS - Coffs Harbour</option>
                 <option value="DBO">DBO - Dubbo</option>
+                <option value="DNQ">DNQ - Deniliquin</option>
                 <option value="GFF">GFF - Griffith</option>
                 <option value="GFN">GFN - Grafton</option>
                 <option value="LDH">LDH - Lord Howe Island</option>
@@ -939,22 +941,29 @@ const char kWebPanelAppHtml[] PROGMEM = R"HTML(
                 <option value="OAG">OAG - Orange</option>
                 <option value="PQQ">PQQ - Port Macquarie</option>
                 <option value="SYD">SYD - Sydney</option>
+                <option value="TMW">TMW - Tamworth</option>
+                <option value="TRO">TRO - Taree</option>
                 <option value="WGA">WGA - Wagga Wagga</option>
+                <option value="WOL">WOL - Wollongong (Shellharbour)</option>
               </optgroup>
               <optgroup label="Queensland">
                 <option value="ABM">ABM - Bamaga</option>
+                <option value="BDB">BDB - Bundaberg</option>
                 <option value="BNE">BNE - Brisbane</option>
                 <option value="CNS">CNS - Cairns</option>
+                <option value="GYP">GYP - Gympie</option>
                 <option value="HTI">HTI - Hamilton Island</option>
                 <option value="HVB">HVB - Hervey Bay</option>
                 <option value="ISA">ISA - Mount Isa</option>
                 <option value="LRE">LRE - Longreach</option>
                 <option value="MCY">MCY - Sunshine Coast</option>
                 <option value="MKY">MKY - Mackay</option>
+                <option value="MNQ">MNQ - Monto</option>
                 <option value="OOL">OOL - Gold Coast</option>
                 <option value="PPP">PPP - Proserpine</option>
                 <option value="ROK">ROK - Rockhampton</option>
                 <option value="TSV">TSV - Townsville</option>
+                <option value="TWB">TWB - Toowoomba</option>
                 <option value="WEI">WEI - Weipa</option>
                 <option value="WTB">WTB - Toowoomba Wellcamp</option>
               </optgroup>
@@ -975,10 +984,12 @@ const char kWebPanelAppHtml[] PROGMEM = R"HTML(
               </optgroup>
               <optgroup label="Victoria">
                 <option value="AVV">AVV - Avalon</option>
+                <option value="BSJ">BSJ - Bairnsdale</option>
                 <option value="GEX">GEX - Geelong West</option>
                 <option value="MEB">MEB - Essendon Fields</option>
                 <option value="MEL">MEL - Melbourne</option>
                 <option value="MQL">MQL - Mildura</option>
+                <option value="TGN">TGN - Latrobe Valley (Traralgon)</option>
               </optgroup>
             </select>
             <button class="iconbtn" data-load-cmd="get mqtt.iata" data-load-input="mqttIata" title="Refresh MQTT IATA">&#8635;</button>
@@ -3532,7 +3543,28 @@ esp_err_t WebPanelServer::handleHttpRedirect(httpd_req_t* req) {
 
   char location[160];
   const char* path = (req->uri != nullptr && req->uri[0] != 0) ? req->uri : "/";
-  snprintf(location, sizeof(location), "https://%s%s", WiFi.localIP().toString().c_str(), path);
+  // Redirect to the address the client actually used (STA IP or the room server's
+  // setup AP at 192.168.4.1), falling back to whichever interface is up.
+  char host[64] = {0};
+  if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK) {
+    host[0] = 0;  // missing or truncated
+  } else {
+    char* colon = strchr(host, ':');
+    if (colon != nullptr) {
+      *colon = 0;  // drop ":80"; the HTTPS listener is on the default port
+    }
+    for (const char* c = host; *c != 0; c++) {
+      if (!isalnum(static_cast<unsigned char>(*c)) && *c != '.' && *c != '-') {
+        host[0] = 0;
+        break;
+      }
+    }
+  }
+  if (host[0] == 0) {
+    const IPAddress ip = WiFi.isConnected() ? WiFi.localIP() : WiFi.softAPIP();
+    snprintf(host, sizeof(host), "%s", ip.toString().c_str());
+  }
+  snprintf(location, sizeof(location), "https://%s%s", host, path);
   httpd_resp_set_status(req, "302 Found");
   httpd_resp_set_hdr(req, "Location", location);
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
